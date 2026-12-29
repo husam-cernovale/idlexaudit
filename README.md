@@ -30,14 +30,28 @@ Patterns describe shapes, never causes. An empty destination is cleared, an empt
 
 UTF-8 with optional BOM, comma separator, double quotes, one header, exact unique nonblank names and rectangular rows. Whitespace, case and Unicode normalization matter. CSV quoting is decoded. The standard parser's strict mode and field limits apply. Two valid header-only files can pass. Unprotected fields and presentation formats are outside scope. No XLSX parsing, formulas, spreadsheet execution, network calls, telemetry or input writes.
 
+For a catalog with multiline descriptions, use logical record numbers to locate the affected entry in a CSV reader. Physical text line numbers may differ. A 1,000-row synthetic catalog is covered by tests. This does not establish a safe file-size limit.
+
 Use bounded trusted local files. Both tables' keys and protected values reside in memory. No hard memory or runtime cap. The report omits keys, cell contents, header names and paths, but counts, positions and patterns remain potentially sensitive. Shell history, process arguments, crashes and hosts are outside this boundary. Never attach real exports to bug reports. Use synthetic reproductions. No compliance or anonymization guarantee.
 
-## Installation
+## Install from source
 
-For a reviewed local wheel, in a fresh virtual environment run
+This checkout is **0.1.0rc2**. It adds documentation and tests to rc1. The CLI behavior is unchanged.
 
-    python -m pip install --no-index --no-deps ../idlexaudit-0.1.0rc1-py3-none-any.whl
+For the [public repository](https://github.com/husam-cernovale/idlexaudit), start with the two commands below. If you already have the rc2 review folder, start inside it and skip cloning.
 
-Replace the path with the actual wheel filename. Then replace python3 idlexaudit.py in the examples with idlexaudit. Source builds use setuptools >=77. Tested on Linux Python 3.12 only.
+    git clone https://github.com/husam-cernovale/idlexaudit.git
+    cd idlexaudit
 
-MIT, see LICENSE. OpenAI Codex assisted with design, implementation, synthetic examples, tests and documentation. This private candidate has no claimed production adoption.
+On Linux with Python 3.12, run these commands in the source directory.
+
+    python3 -m venv .venv
+    .venv/bin/python -m pip install --no-deps .
+    .venv/bin/idlexaudit before.csv before.csv --key ref --protect sku
+    .venv/bin/idlexaudit before.csv after.csv --key ref --protect sku --protect serial
+
+Expect exit 0 followed by exit 1. To reproduce rc1 specifically, run `git checkout --detach 27a490abb482e5a2a60b84a930813d684084fd10` in the clone before installation. The build may download setuptools >=77. The CLI itself runs offline. Package metadata blocks public index upload.
+
+Python 3.10+ is declared. Local verification covers Linux CPython 3.12 only. Other platforms and versions remain unverified.
+
+MIT, see LICENSE. OpenAI Codex assisted with design, implementation, synthetic examples, tests and documentation.

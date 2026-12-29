@@ -77,3 +77,57 @@ class CLIReview(unittest.TestCase):
         r=self.invoke(data,b'k,v\n',1)
         self.assertEqual(len(r["examples"]),20)
         self.assertEqual(r["counts"]["missing_key"],23)
+
+    def test_bom_on_both_inputs(self):
+        bom = b"\xef\xbb\xbf"
+        self.invoke(bom + BASE, bom + BASE, 0)
+        result = self.invoke(BASE, bom + BASE.replace(b"0003", b"3"), 1)
+        self.assertEqual(result["counts"], {"leading_zeros_removed": 1})
+
+    def test_whitespace_distinguishes_keys(self):
+        data = BASE + b" SECRET,0003\nSECRET ,0003\n"
+        self.invoke(data, data, 0)
+        result = self.invoke(BASE, b"k,v\n SECRET,0003", 1)
+        self.assertEqual(result["counts"], {"missing_key": 1, "added_key": 1})
+
+    def test_leading_zero_keys(self):
+        self.invoke(b"k,v\n01,A\n1,B", b"k,v\n1,B\n01,A", 0)
+
+    def test_blank_keys_both_sides(self):
+        for key in ["", "\t ", "\u00a0"]:
+            invalid = BASE + (key + ",SENSITIVE\n").encode()
+            for pair in [(invalid, BASE), (BASE, invalid)]:
+                self.assertIn("blank key", self.invoke(*pair, 2))
+
+    def test_duplicate_after_multiline(self):
+        invalid = b'k,v\nSECRET,"a\nb"\nSECRET,SENSITIVE'
+        for pair in [(invalid, BASE), (BASE, invalid)]:
+            self.assertIn("records 2 and 3", self.invoke(*pair, 2))
+
+    def test_absent_key_header(self):
+        invalid = b"SENSITIVE,v\nSECRET,0003"
+        for pair in [(invalid, BASE), (BASE, invalid)]:
+            self.assertIn("required column absent", self.invoke(*pair, 2))
+
+    def test_malformed_key_no_partial_output(self):
+        malformed = b'k,v\nSECRET,changed\n"SENSITIVE,0003'
+        self.assertIn("cannot read", self.invoke(BASE, malformed, 2))
+
+    def test_sensitive_header_and_value(self):
+        args = ("--key", "k", "--protect", "SENSITIVE")
+        r = self.invoke(b"k,SENSITIVE\nSECRET,0003", b"k,SENSITIVE\nSECRET,SENSITIVE", 1, *args)
+        self.assertEqual(r["counts"], {"changed": 1})
+
+    def test_catalog_duplicate_at_end(self):
+        # Reordered catalog rows include quoted multiline descriptions.
+        header = b"k,v,description\r\n"
+        rows = [
+            f'item-{i},0003,"SECRET,\r\nSENSITIVE"\r\n'.encode()
+            for i in range(1000)
+        ]
+        original = header + b"".join(rows)
+        exported = header + b"".join(reversed(rows))
+        self.assertLess(len(exported) + len(rows[0]), 65536)
+        self.invoke(original, exported, 0)
+        error = self.invoke(original, exported + rows[0], 2)
+        self.assertEqual(error.strip(), "after: duplicate key at records 1001 and 1002")

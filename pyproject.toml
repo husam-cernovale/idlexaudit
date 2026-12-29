@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "idlexaudit"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 description = "Check protected CSV identifiers across exports without printing cell values"
 readme = "README.md"
 requires-python = ">=3.10"
