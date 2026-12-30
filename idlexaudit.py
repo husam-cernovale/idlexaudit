@@ -1,7 +1,10 @@
 """Compare protected CSV text fields using an independent stable key."""
 import argparse
 import csv
+import io
 import json
+import os
+import stat
 import re
 import sys
 from collections import Counter
@@ -16,11 +19,55 @@ class Parser(argparse.ArgumentParser):
         self.exit(2, "Invalid arguments. Run idlexaudit --help\n")
 
 
-def read_table(path, fields, side):
+def positive(value):
+    if not re.fullmatch(r"[0-9]+", value) or int(value) < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return int(value)
+
+
+class LimitedInput(io.RawIOBase):
+    """Count actual bytes too, in case the file grows after opening."""
+
+    def __init__(self, raw, limit, side):
+        self.raw = raw
+        self.remaining = limit
+        self.side = side
+
+    def close(self):
+        self.raw.close()
+        super().close()
+
+    def readable(self):
+        return True
+
+    def readinto(self, buf):
+        n = self.raw.readinto(memoryview(buf)[:self.remaining + 1])
+        if n > self.remaining:
+            raise Invalid(f"{self.side}: byte limit exceeded")
+        self.remaining -= n
+        return n
+
+
+def open_csv(path, limit, side):
+    if limit is None:
+        return open(path, encoding="utf-8-sig", newline="")
+    raw = open(path, "rb", buffering=0)
+    try:
+        info = os.fstat(raw.fileno())
+        if stat.S_ISREG(info.st_mode) and info.st_size > limit:
+            raise Invalid(f"{side}: byte limit exceeded")
+        return io.TextIOWrapper(io.BufferedReader(LimitedInput(raw, limit, side)),
+                                encoding="utf-8-sig", newline="")
+    except BaseException:
+        raw.close()
+        raise
+
+
+def read_table(path, fields, side, max_bytes=None, max_records=None):
     rows = {}
     number = 1
     try:
-        with open(path, encoding="utf-8-sig", newline="") as stream:
+        with open_csv(path, max_bytes, side) as stream:
             records = csv.reader(stream, strict=True)
             names = next(records, [])
             if not names or any(not x.strip() for x in names) or len(set(names)) != len(names):
@@ -29,6 +76,8 @@ def read_table(path, fields, side):
                 raise Invalid(f"{side}: required column absent")
             indices = [names.index(name) for name in fields]
             for number, row in enumerate(records, 2):
+                if max_records is not None and number - 1 > max_records:
+                    raise Invalid(f"{side}: record limit exceeded")
                 if len(row) != len(names):
                     raise Invalid(f"{side}: wrong width at record {number}")
                 key = row[indices[0]]
@@ -86,13 +135,15 @@ def main():
     parser.add_argument("after")
     parser.add_argument("--key", required=True)
     parser.add_argument("--protect", action="append", required=True)
+    parser.add_argument("--max-bytes", type=positive, help="maximum bytes per input")
+    parser.add_argument("--max-records", type=positive, help="maximum data records per input")
     args = parser.parse_args()
     fields = [args.key, *args.protect]
     if len(set(fields)) != len(fields):
         parser.error("overlapping columns")
     try:
-        left = read_table(args.before, fields, "before")
-        right = read_table(args.after, fields, "after")
+        left = read_table(args.before, fields, "before", args.max_bytes, args.max_records)
+        right = read_table(args.after, fields, "after", args.max_bytes, args.max_records)
     except Invalid as exc:
         print(str(exc), file=sys.stderr)
         return 2

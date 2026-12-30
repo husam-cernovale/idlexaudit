@@ -11,6 +11,61 @@ BASE = b"k,v\nSECRET,0003\n"
 
 
 class CLIReview(unittest.TestCase):
+    def test_large_bounds(self):
+        for flag in ["--max-bytes", "--max-records"]:
+            self.bounded(BASE, BASE, 0, flag, "9" * 100)
+
+    def test_growth_after_open(self):
+        from idlexaudit import Invalid, open_csv
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "growing.csv"
+            path.write_bytes(BASE)
+            with open_csv(path, len(BASE), "after") as stream:
+                with path.open("ab") as writer:
+                    writer.write(b"SECRET,0003\n")
+                with self.assertRaisesRegex(Invalid, "^after: byte limit exceeded$"):
+                    stream.read()
+
+    def test_invalid_utf8_both_inputs(self):
+        bad = BASE + b"SENSITIVE,\xff\n"
+        for pair in [(bad, BASE), (BASE, bad)]:
+            self.bounded(*pair, 2, "--max-bytes", str(len(bad)), "--max-records", "2")
+
+    def test_byte_overrun_without_size_hint(self):
+        import io
+        from idlexaudit import Invalid, LimitedInput
+        with LimitedInput(io.BytesIO(BASE), len(BASE)-1, "after") as stream:
+            with self.assertRaisesRegex(Invalid, "after: byte limit exceeded"):
+                stream.read()
+
+    def bounded(self, a, b, status, *flags):
+        return self.invoke(a, b, status, "--key", "k", "--protect", "v", *flags)
+
+    def test_unicode_exact_limits(self):
+        data = 'k,v\r\nSECRET,"東京\r\n0003"\r\n'.encode("utf-8-sig")
+        self.bounded(data, data, 0, "--max-records", "1", "--max-bytes", str(len(data)))
+        for pair in [(BASE, data), (data, BASE)]:
+            err = self.bounded(*pair, 2, "--max-bytes", str(len(data)-1))
+            self.assertIn("byte limit", err)
+            self.assertNotIn("東京", err)
+
+    def test_record_boundary(self):
+        data = BASE + b"".join(f"{i},SENSITIVE\n".encode() for i in range(9999))
+        self.bounded(data, data, 0, "--max-records", "10000")
+        for pair in [(BASE, data), (data, BASE)]:
+            err = self.bounded(*pair, 2, "--max-records", "9999")
+            self.assertIn("record limit", err)
+
+    def test_invalid_bounds(self):
+        for flag in ["--max-bytes", "--max-records"]:
+            for value in ["0", "-1", "SECRET", "1.5"]:
+                self.bounded(BASE, BASE, 2, flag, value)
+
+    def test_bounded_validation(self):
+        for data in [BASE+b"SECRET,x\n", BASE+b'"SECRET', BASE+b"\xff"]:
+            self.bounded(BASE, data, 2, "--max-bytes", "128", "--max-records", "2")
+        self.bounded(BASE, BASE.replace(b"0003", b"3"), 1, "--max-bytes", "128")
+
     def invoke(self, before, after, code, *fields):
         with tempfile.TemporaryDirectory() as folder:
             paths = [Path(folder)/("PRIVATE"+str(i)) for i in range(2)]

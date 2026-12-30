@@ -36,22 +36,32 @@ Use bounded trusted local files. Both tables' keys and protected values reside i
 
 ## Install from source
 
-This checkout is **0.1.0rc2**. It adds documentation and tests to rc1. The CLI behavior is unchanged.
+Version **0.1.0rc3** adds optional per-file limits to [rc2](https://github.com/husam-cernovale/idlexaudit/tree/0ac37847f9f7582082320f15521a52b62f151553). Without these flags the previous comparison behavior applies.
 
-For the [public repository](https://github.com/husam-cernovale/idlexaudit), start with the two commands below. If you already have the rc2 review folder, start inside it and skip cloning.
-
-    git clone https://github.com/husam-cernovale/idlexaudit.git
-    cd idlexaudit
-
-On Linux with Python 3.12, run these commands in the source directory.
+Extract the source archive or use a checkout with version `0.1.0rc3` in `pyproject.toml`. From the directory containing that file, run the following on Linux with Python 3.12.
 
     python3 -m venv .venv
     .venv/bin/python -m pip install --no-deps .
     .venv/bin/idlexaudit before.csv before.csv --key ref --protect sku
     .venv/bin/idlexaudit before.csv after.csv --key ref --protect sku --protect serial
 
-Expect exit 0 followed by exit 1. To reproduce rc1 specifically, run `git checkout --detach 27a490abb482e5a2a60b84a930813d684084fd10` in the clone before installation. The build may download setuptools >=77. The CLI itself runs offline. Package metadata blocks public index upload.
+Expect exit 0 followed by exit 1. The build may download setuptools >=77. The CLI itself runs offline. Package metadata blocks public index upload.
 
 Python 3.10+ is declared. Local verification covers Linux CPython 3.12 only. Other platforms and versions remain unverified.
 
 MIT, see LICENSE. OpenAI Codex assisted with design, implementation, synthetic examples, tests and documentation.
+
+## Optional input limits
+
+    python3 idlexaudit.py before.csv after.csv --key ref --protect sku --max-bytes 1048576 --max-records 10000
+
+Each positive ASCII decimal limit applies separately to each file. Both are optional.
+Exact limits pass. Byte counts include the header, BOM and line endings. Regular
+files get a size check on opening. Reads allow one extra byte to detect overflow.
+Records exclude the header and count quoted multiline fields as part of one row.
+The parser reads the first excess row before rejecting it. This is not a memory sandbox. An invalid limit
+or excess input returns 2 without a comparison report.
+
+Choose limits for your own exports. Both key tables remain in memory and one
+wide row may allocate substantial memory. CSV field limits still apply.
+Use trusted local files and separate process limits for memory and time.
