@@ -133,12 +133,15 @@ def main():
     parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument("before")
     parser.add_argument("after")
-    parser.add_argument("--key", required=True)
+    parser.add_argument("--key", action="append", required=True,
+                        help="Stable unique column. Specify exactly once.")
     parser.add_argument("--protect", action="append", required=True)
     parser.add_argument("--max-bytes", type=positive, help="maximum bytes per input")
     parser.add_argument("--max-records", type=positive, help="maximum data records per input")
     args = parser.parse_args()
-    fields = [args.key, *args.protect]
+    if len(args.key) != 1:
+        parser.error("exactly one key required")
+    fields = [args.key[0], *args.protect]
     if len(set(fields)) != len(fields):
         parser.error("overlapping columns")
     try:

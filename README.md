@@ -22,7 +22,7 @@ The first command succeeds. The second intentionally exits 1. The synthetic expo
 | 1 | Key membership or protected text changed |
 | 2 | Incomplete audit, invalid arguments or invalid input. Check stderr |
 
-Success and drift both produce one JSON object. counts aggregates missing or added keys per row and changed fields per cell. examples lists at most 20 findings in original order followed by additions. before and after are logical record positions starting with header 1. field is the one-based order of --protect arguments. Null means inapplicable. A changed key becomes a missing and an added row. Duplicate or whitespace-only keys stop comparison.
+Success and drift both produce one JSON object. counts aggregates missing or added keys per row and changed fields per cell. examples lists at most 20 findings in original order followed by additions. before and after are logical record positions starting with header 1. field is the one-based order of --protect arguments. Null means inapplicable. A changed key becomes a missing and an added row. Specify --key exactly once. Composite keys are unsupported. Duplicate or whitespace-only keys stop comparison.
 
 Patterns describe shapes, never causes. An empty destination is cleared, an empty origin filled. A new exponent-shaped string gets scientific_form. ASCII digit strings can show leading_zeros_removed or long_digit_suffix_changed (same length above 15 and same initial 15 digits). An exact shorter prefix gets shortened_prefix. Everything else gets changed. Only the first matching label applies. Equivalent numeric values can differ lexically. An exponent-looking code may be intentional.
 
@@ -36,9 +36,9 @@ Use bounded trusted local files. Both tables' keys and protected values reside i
 
 ## Install from source
 
-Version **0.1.0rc3** adds optional per-file limits to [rc2](https://github.com/husam-cernovale/idlexaudit/tree/0ac37847f9f7582082320f15521a52b62f151553). Without these flags the previous comparison behavior applies.
+Version **0.1.0rc4** requires exactly one `--key`. [RC3](https://github.com/husam-cernovale/idlexaudit/tree/342a398566523eabc7e7eeddb922e75944332a49) silently used the last key when given several. Remove any overrides in scripts. Repeating the same or different keys now exits 2 without a JSON report. Repeat `--protect` for distinct fields as before. The optional per-file limits from RC3 are unchanged.
 
-Extract the source archive or use a checkout with version `0.1.0rc3` in `pyproject.toml`. From the directory containing that file, run the following on Linux with Python 3.12.
+Extract the source archive or use a checkout with version `0.1.0rc4` in `pyproject.toml`. From the directory containing that file, run the following on Linux with Python 3.12.
 
     python3 -m venv .venv
     .venv/bin/python -m pip install --no-deps .

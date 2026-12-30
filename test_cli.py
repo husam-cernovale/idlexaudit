@@ -11,6 +11,13 @@ BASE = b"k,v\nSECRET,0003\n"
 
 
 class CLIReview(unittest.TestCase):
+    def test_repeated_key_rejected(self):
+        before = b"region,id,sku\nSECRET-west,01,001\n"
+        after = b"region,id,sku\nSECRET-east,01,001\n"
+        for extra in [("--key", "id"), ("--key=region",)]:
+            with self.subTest(extra=extra):
+                self.invoke(before, after, 2, "--key", "region", "--protect", "sku", *extra)
+
     def test_large_bounds(self):
         for flag in ["--max-bytes", "--max-records"]:
             self.bounded(BASE, BASE, 0, flag, "9" * 100)
